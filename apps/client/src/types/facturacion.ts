@@ -14,10 +14,12 @@ export interface ComprobanteDetalleInputDto { descripcion: string; cantidad: num
 export interface CrearComprobanteDto {
   tipoComprobante: TipoComprobante; serie: string; clienteDocumento: string;
   clienteRazonSocial: string; moneda: string; items: ComprobanteDetalleInputDto[];
+  tipoDocumentoCliente?: string;
 }
 export interface ComprobanteResponseDto {
   id: string; empresaId: string; tipoComprobante: TipoComprobante; serie: string;
-  correlativo: number; numeroCompleto: string; clienteDocumento: string; clienteRazonSocial: string;
+  correlativo: number; numeroCompleto: string; tipoDocumentoCliente: string;
+  clienteDocumento: string; clienteRazonSocial: string;
   moneda: string; subtotal: number; igv: number; total: number;
   estado: EstadoComprobante; mensajeSunat: string | null; creadoEn: string;
 }

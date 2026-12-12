@@ -7,9 +7,11 @@ import type { ComprobanteResponseDto, EstadoSistemaDto, SerieResponseDto, TipoCo
 export default function InicioScreen() {
   const [salud, setSalud] = useState<EstadoSistemaDto | null>(null);
   const [series, setSeries] = useState<SerieResponseDto[]>([]);
+  const [totalComprobantes, setTotalComprobantes] = useState(0);
   const [comprobantes, setComprobantes] = useState<ComprobanteResponseDto[]>([]);
   const [cargando, setCargando] = useState(true);
   const [enviando, setEnviando] = useState(false);
+  const [anulandoId, setAnulandoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -18,6 +20,7 @@ export default function InicioScreen() {
   const [razonSocial, setRazonSocial] = useState('CLIENTE PRUEBA BETA');
   const [descripcion, setDescripcion] = useState('Producto de prueba MVP');
   const [precio, setPrecio] = useState('118.00');
+  const [motivoAnulacion, setMotivoAnulacion] = useState('Error en datos de comprobante');
 
   const cargarTodo = useCallback(async () => {
     setCargando(true);
@@ -27,11 +30,12 @@ export default function InicioScreen() {
       setSalud(estado);
       if (estado.baseDatosConectada) {
         const [resSeries, resComprobantes] = await Promise.all([
-          facturacionApi.listarSeries(),
-          facturacionApi.listarComprobantes(),
+          facturacionApi.listarSeries(1, 100),
+          facturacionApi.listarComprobantes(1, 20),
         ]);
         setSeries(resSeries.items);
         setComprobantes(resComprobantes.items);
+        setTotalComprobantes(resComprobantes.totalRegistros);
       }
     } catch (err: unknown) {
       setSalud(null);
@@ -43,31 +47,82 @@ export default function InicioScreen() {
 
   useEffect(() => { void cargarTodo(); }, [cargarTodo]);
 
-  const serieSugerida = series.find((s) => s.tipoComprobante === tipo)?.codigo ?? (tipo === 'Factura' ? 'F001' : 'B001');
+  const seriesActivas = series.filter((s) => s.activa);
+  const obtenerSerieParaTipo = (t: TipoComprobante) =>
+    seriesActivas.find((s) => s.tipoComprobante === t)?.codigo ?? (t === 'Factura' ? 'F001' : 'B001');
+  const serieSugerida = obtenerSerieParaTipo(tipo);
+  const puedeEmitir = !enviando && Boolean(salud?.baseDatosConectada);
 
   const manejarEmision = async () => {
-    const monto = Number(precio);
-    if (!Number.isFinite(monto) || monto <= 0) { setError('Ingresa un precio valido mayor a 0.'); return; }
-    setEnviando(true); setError(null); setAviso(null);
+    const docLimpio = documento.trim();
+    const razonLimpia = razonSocial.trim();
+    const descLimpia = descripcion.trim();
+    const monto = Number(precio.trim().replace(',', '.'));
+
+    if (tipo === 'Factura' && !/^(10|15|17|20)\d{9}$/.test(docLimpio)) {
+      setError('Para Factura debes ingresar un RUC valido de 11 digitos.');
+      return;
+    }
+    if (tipo === 'Boleta' && docLimpio.length < 8) {
+      setError('Ingresa un numero de documento valido (DNI de 8 digitos o RUC).');
+      return;
+    }
+    if (razonLimpia.length < 2) {
+      setError('Ingresa la razon social o nombre del cliente.');
+      return;
+    }
+    if (descLimpia.length < 2) {
+      setError('Ingresa el concepto del comprobante.');
+      return;
+    }
+    if (!Number.isFinite(monto) || monto <= 0) {
+      setError('Ingresa un precio valido mayor a 0.');
+      return;
+    }
+
+    setEnviando(true);
+    setError(null);
+    setAviso(null);
     try {
+      const tipoDocumentoCliente = tipo === 'Factura' ? '6' : (docLimpio.length === 11 ? '6' : '1');
       const nuevo = await facturacionApi.emitirComprobante({
-        tipoComprobante: tipo, serie: serieSugerida, clienteDocumento: documento,
-        clienteRazonSocial: razonSocial, moneda: 'PEN',
-        items: [{ descripcion, cantidad: 1, precioUnitarioConIgv: monto }],
+        tipoComprobante: tipo,
+        serie: serieSugerida,
+        tipoDocumentoCliente,
+        clienteDocumento: docLimpio,
+        clienteRazonSocial: razonLimpia,
+        moneda: 'PEN',
+        items: [{ descripcion: descLimpia, cantidad: 1, precioUnitarioConIgv: monto }],
       });
       setAviso(`Comprobante ${nuevo.numeroCompleto} registrado (${nuevo.estado}).`);
       await cargarTodo();
-    } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Error al emitir.'); }
-    finally { setEnviando(false); }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al emitir.');
+    } finally {
+      setEnviando(false);
+    }
   };
 
   const manejarAnularBoleta = async (id: string, numero: string) => {
-    setError(null); setAviso(null);
+    const motivo = motivoAnulacion.trim();
+    if (motivo.length < 5) {
+      setError('El motivo de anulacion debe tener al menos 5 caracteres.');
+      return;
+    }
+    if (anulandoId !== null) return;
+
+    setAnulandoId(id);
+    setError(null);
+    setAviso(null);
     try {
-      await facturacionApi.anularBoleta(id, { motivo: 'Error en datos de prueba MVP' });
+      await facturacionApi.anularBoleta(id, { motivo });
       setAviso(`Resumen Diario (RC estado 3) encolado para ${numero}.`);
       await cargarTodo();
-    } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Error al anular boleta.'); }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al anular boleta.');
+    } finally {
+      setAnulandoId(null);
+    }
   };
 
   return (
@@ -88,7 +143,7 @@ export default function InicioScreen() {
               <Text style={styles.metaItem}>API: {salud.estado}</Text>
               <Text style={styles.metaItem}>SQL Server: {salud.baseDatosConectada ? 'Conectado' : 'Sin conexion'}</Text>
               <Text style={styles.metaItem}>Entorno: {salud.entornoSunat}</Text>
-              <Text style={styles.metaItem}>Series activas: {series.length}</Text>
+              <Text style={styles.metaItem}>Series activas: {seriesActivas.length}</Text>
             </View>
           ) : <Text style={styles.errorText}>Backend sin respuesta. Inicia la API en {API_BASE_URL}.</Text>}
         </View>
@@ -103,7 +158,7 @@ export default function InicioScreen() {
               <Pressable key={opcion} onPress={() => { setTipo(opcion); setDocumento(opcion === 'Factura' ? '20601234567' : '72345678'); }}
                 style={[styles.segmentBtn, tipo === opcion && styles.segmentBtnActive]}>
                 <Text style={[styles.segmentText, tipo === opcion && styles.segmentTextActive]}>
-                  {opcion} ({opcion === 'Factura' ? 'F001' : 'B001'})
+                  {opcion} ({obtenerSerieParaTipo(opcion)})
                 </Text>
               </Pressable>
             ))}
@@ -116,28 +171,39 @@ export default function InicioScreen() {
           <TextInput style={styles.input} value={descripcion} onChangeText={setDescripcion} />
           <Text style={styles.label}>Precio total con IGV (PEN)</Text>
           <TextInput style={styles.input} value={precio} onChangeText={setPrecio} keyboardType="decimal-pad" />
-          <Pressable style={[styles.primaryBtn, enviando && styles.btnDisabled]} disabled={enviando || !salud?.baseDatosConectada} onPress={() => void manejarEmision()}>
+          <Pressable style={[styles.primaryBtn, !puedeEmitir && styles.btnDisabled]} disabled={!puedeEmitir} onPress={() => void manejarEmision()}>
             <Text style={styles.primaryBtnText}>{enviando ? 'Emitiendo...' : `Emitir ${tipo} (${serieSugerida})`}</Text>
           </Pressable>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.title}>Comprobantes emitidos ({comprobantes.length})</Text>
-          {comprobantes.length === 0 ? <Text style={styles.subtitle}>Aun no hay comprobantes registrados.</Text> : comprobantes.map((c) => (
-            <View key={c.id} style={styles.itemRow}>
-              <View style={styles.flexShrink}>
-                <Text style={styles.itemTitle}>{c.numeroCompleto} · {c.tipoComprobante}</Text>
-                <Text style={styles.itemSub}>{c.clienteDocumento} — {c.clienteRazonSocial}</Text>
-                <Text style={styles.itemSub}>Estado: {c.estado} | Total: {c.moneda} {c.total.toFixed(2)}</Text>
-                {c.mensajeSunat ? <Text style={styles.itemNote}>{c.mensajeSunat}</Text> : null}
+          <Text style={styles.title}>Comprobantes emitidos ({totalComprobantes})</Text>
+          <Text style={styles.label}>Motivo para anulacion de boletas (RC)</Text>
+          <TextInput style={styles.input} value={motivoAnulacion} onChangeText={setMotivoAnulacion} />
+          {comprobantes.length === 0 ? <Text style={styles.subtitle}>Aun no hay comprobantes registrados.</Text> : comprobantes.map((c) => {
+            const puedeAnular = c.tipoComprobante === 'Boleta'
+              && (c.estado === 'Aceptado' || c.estado === 'AceptadoConObservaciones');
+            const estaAnulando = anulandoId === c.id;
+
+            return (
+              <View key={c.id} style={styles.itemRow}>
+                <View style={styles.flexShrink}>
+                  <Text style={styles.itemTitle}>{c.numeroCompleto} · {c.tipoComprobante}</Text>
+                  <Text style={styles.itemSub}>{c.clienteDocumento} — {c.clienteRazonSocial}</Text>
+                  <Text style={styles.itemSub}>Estado: {c.estado} | Total: {c.moneda} {c.total.toFixed(2)}</Text>
+                  {c.mensajeSunat ? <Text style={styles.itemNote}>{c.mensajeSunat}</Text> : null}
+                </View>
+                {puedeAnular ? (
+                  <Pressable
+                    style={[styles.dangerOutlineBtn, (anulandoId !== null) && styles.btnDisabled]}
+                    disabled={anulandoId !== null}
+                    onPress={() => void manejarAnularBoleta(c.id, c.numeroCompleto)}>
+                    <Text style={styles.dangerOutlineText}>{estaAnulando ? 'Anulando...' : 'Anular (RC)'}</Text>
+                  </Pressable>
+                ) : null}
               </View>
-              {c.tipoComprobante === 'Boleta' && c.estado !== 'Anulado' ? (
-                <Pressable style={styles.dangerOutlineBtn} onPress={() => void manejarAnularBoleta(c.id, c.numeroCompleto)}>
-                  <Text style={styles.dangerOutlineText}>Anular (RC)</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ))}
+            );
+          })}
         </View>
       </View>
     </ScrollView>

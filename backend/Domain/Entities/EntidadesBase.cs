@@ -38,6 +38,7 @@ public sealed class Comprobante : IEntidadMultiempresa
     public TipoComprobante TipoComprobante { get; set; }
     public string Serie { get; set; } = string.Empty;
     public int Correlativo { get; set; }
+    public string TipoDocumentoCliente { get; set; } = "1";
     public string ClienteDocumento { get; set; } = string.Empty;
     public string ClienteRazonSocial { get; set; } = string.Empty;
     public string Moneda { get; set; } = "PEN";
@@ -91,6 +92,7 @@ public sealed class OutboxEmision : IEntidadMultiempresa
     public EstadoOutbox Estado { get; set; } = EstadoOutbox.Pendiente;
     public int Intentos { get; set; }
     public DateTimeOffset? ProximoIntentoUtc { get; set; }
+    public DateTimeOffset? BloqueadoHastaUtc { get; set; }
     public string? UltimoError { get; set; }
     public DateTimeOffset CreadoEn { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ActualizadoEn { get; set; } = DateTimeOffset.UtcNow;

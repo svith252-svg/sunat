@@ -11,7 +11,9 @@ public interface IOutboxRepository
 
 public sealed class OutboxRepository : IOutboxRepository
 {
+    private static readonly TimeSpan DuracionLease = TimeSpan.FromMinutes(2);
     private readonly FacturacionDbContext _db;
+
     public OutboxRepository(FacturacionDbContext db) => _db = db;
 
     public async Task<OutboxEmision?> ReclamarSiguienteTrabajoAsync(CancellationToken ct = default)
@@ -21,8 +23,15 @@ public sealed class OutboxRepository : IOutboxRepository
         var trabajo = await _db.OutboxEmisiones
             .FromSqlRaw(@"
                 SELECT TOP (1) * FROM OutboxEmisiones WITH (UPDLOCK, READPAST)
-                WHERE Estado IN ('Pendiente', 'ErrorTecnico')
-                  AND (ProximoIntentoUtc IS NULL OR ProximoIntentoUtc <= SYSUTCDATETIME())
+                WHERE (
+                        Estado IN ('Pendiente', 'ErrorTecnico')
+                        AND (ProximoIntentoUtc IS NULL OR ProximoIntentoUtc <= SYSDATETIMEOFFSET())
+                      )
+                   OR (
+                        Estado = 'EnProceso'
+                        AND BloqueadoHastaUtc IS NOT NULL
+                        AND BloqueadoHastaUtc <= SYSDATETIMEOFFSET()
+                      )
                 ORDER BY CreadoEn ASC")
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(ct);
@@ -33,9 +42,11 @@ public sealed class OutboxRepository : IOutboxRepository
             return null;
         }
 
+        var ahora = DateTimeOffset.UtcNow;
         trabajo.Estado = EstadoOutbox.EnProceso;
         trabajo.Intentos += 1;
-        trabajo.ActualizadoEn = DateTimeOffset.UtcNow;
+        trabajo.BloqueadoHastaUtc = ahora.Add(DuracionLease);
+        trabajo.ActualizadoEn = ahora;
 
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

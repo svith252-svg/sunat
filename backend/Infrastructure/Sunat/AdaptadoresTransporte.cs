@@ -7,28 +7,45 @@ public sealed class SunatSoapProveedorEnvio : IProveedorEnvioCpe
 {
     public TipoTransporteCpe TipoTransporte => TipoTransporteCpe.SunatSoap;
 
-    public Task<ResultadoEnvioCpe> EnviarComprobanteAsync(Guid empresaId, string nombreArchivoXml, byte[] zipContenido, CancellationToken ct = default) =>
-        Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[SUNAT SOAP BETA] Comprobante {nombreArchivoXml} aceptado."));
+    public Task<ResultadoEnvioCpe> EnviarComprobanteAsync(Guid empresaId, string nombreArchivoXml, byte[] zipContenido, CancellationToken ct = default)
+    {
+        ValidarZip(zipContenido);
+        return Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[SUNAT SOAP BETA SIMULADO] Comprobante {nombreArchivoXml} aceptado ({zipContenido.Length} bytes ZIP)."));
+    }
 
     public Task<ResultadoEnvioCpe> EnviarResumenAnulacionAsync(Guid empresaId, string nombreArchivoResumen, byte[] zipContenido, CancellationToken ct = default)
     {
+        ValidarZip(zipContenido);
         var ticket = $"BETA-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}";
-        return Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[SUNAT SOAP BETA] Resumen RC {nombreArchivoResumen} aceptado (estado 3).", ticket));
+        return Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[SUNAT SOAP BETA SIMULADO] Resumen RC {nombreArchivoResumen} recibido.", ticket));
     }
 
     public Task<ResultadoEnvioCpe> ConsultarTicketAsync(Guid empresaId, string ticket, CancellationToken ct = default) =>
-        Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[SUNAT SOAP BETA] Ticket {ticket} aceptado.", ticket));
+        Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[SUNAT SOAP BETA SIMULADO] Ticket {ticket} aceptado (CDR 0).", ticket));
+
+    private static void ValidarZip(byte[] zipContenido)
+    {
+        if (zipContenido is null || zipContenido.Length < 4 || zipContenido[0] != 0x50 || zipContenido[1] != 0x4B)
+            throw new InvalidOperationException("El payload enviado al proveedor SUNAT debe ser un archivo ZIP valido.");
+    }
 }
 
 public sealed class OseSoapProveedorEnvio : IProveedorEnvioCpe
 {
     public TipoTransporteCpe TipoTransporte => TipoTransporteCpe.OseSoap;
-    public Task<ResultadoEnvioCpe> EnviarComprobanteAsync(Guid empresaId, string nombreArchivoXml, byte[] zipContenido, CancellationToken ct = default) =>
-        Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[OSE SOAP] {nombreArchivoXml} aceptado."));
+
+    public Task<ResultadoEnvioCpe> EnviarComprobanteAsync(Guid empresaId, string nombreArchivoXml, byte[] zipContenido, CancellationToken ct = default)
+    {
+        if (zipContenido is null || zipContenido.Length < 4 || zipContenido[0] != 0x50 || zipContenido[1] != 0x4B)
+            throw new InvalidOperationException("El payload enviado al proveedor OSE debe ser un archivo ZIP valido.");
+        return Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[OSE SOAP SIMULADO] {nombreArchivoXml} aceptado."));
+    }
+
     public Task<ResultadoEnvioCpe> EnviarResumenAnulacionAsync(Guid empresaId, string nombreArchivoResumen, byte[] zipContenido, CancellationToken ct = default) =>
-        Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[OSE SOAP] {nombreArchivoResumen} aceptado.", $"OSE-{Guid.NewGuid():N}"[..16]));
+        Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[OSE SOAP SIMULADO] {nombreArchivoResumen} recibido.", $"OSE-{Guid.NewGuid():N}"[..16]));
+
     public Task<ResultadoEnvioCpe> ConsultarTicketAsync(Guid empresaId, string ticket, CancellationToken ct = default) =>
-        Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[OSE SOAP] Ticket {ticket} aceptado.", ticket));
+        Task.FromResult(new ResultadoEnvioCpe(true, false, "0", $"[OSE SOAP SIMULADO] Ticket {ticket} aceptado.", ticket));
 }
 
 public sealed class SunatRestGreProveedorEnvio : IProveedorEnvioCpe
