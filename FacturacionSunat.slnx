@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/backend/" />
+  <Folder Name="/backend/Api/">
+    <Project Path="backend/Api/FacturacionSunat.Api.csproj" />
+  </Folder>
+  <Folder Name="/backend/Application/">
+    <Project Path="backend/Application/FacturacionSunat.Application.csproj" />
+  </Folder>
+  <Folder Name="/backend/Domain/">
+    <Project Path="backend/Domain/FacturacionSunat.Domain.csproj" />
+  </Folder>
+  <Folder Name="/backend/Infrastructure/">
+    <Project Path="backend/Infrastructure/FacturacionSunat.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/backend/Tests/">
+    <Project Path="backend/Tests/FacturacionSunat.Tests.csproj" />
+  </Folder>
+  <Folder Name="/backend/Worker/">
+    <Project Path="backend/Worker/FacturacionSunat.Worker.csproj" />
+  </Folder>
+  <Folder Name="/spikes/" />
+  <Folder Name="/spikes/sunat-beta-ubl/">
+    <Project Path="spikes/sunat-beta-ubl/SunatBetaUblSpike.csproj" />
+  </Folder>
+</Solution>

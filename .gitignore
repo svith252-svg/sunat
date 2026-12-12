@@ -1,0 +1,23 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+
+# Node / Expo
+node_modules/
+.expo/
+dist/
+web-build/
+npm-debug.log*
+
+# Secretos y certificados SUNAT
+.env
+.env.local
+.env.*.local
+*.pfx
+*.p12
+*.key
+*.cer
